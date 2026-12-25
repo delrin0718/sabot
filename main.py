@@ -393,7 +393,7 @@ def make_recruit_embed(data):
         ),
         color=status_color(data),
     )
-    embed.set_footer(text="사뭇 레이드 모집")
+    embed.set_footer(text="몽글랑 레이드 모집")
     return embed
 
 
@@ -576,7 +576,7 @@ class DateTimeModal(discord.ui.Modal, title="출발 날짜/시간 입력"):
 # =========================
 # Verification / roles
 # =========================
-class VerifyModal(discord.ui.Modal, title="사뭇 길드원 인증 신청"):
+class VerifyModal(discord.ui.Modal, title="몽글랑 길드원 인증 신청"):
     nickname = discord.ui.TextInput(label="닉네임", placeholder="예: 하도앵", required=True, max_length=30)
     main_class = discord.ui.TextInput(label="본캐 직업", placeholder="예: 바드", required=True, max_length=30)
     item_level = discord.ui.TextInput(label="템렙", placeholder="예: 1710", required=True, max_length=20)
@@ -1491,7 +1491,7 @@ def make_suggestion_embed(data, completed=False):
     color = discord.Color.green() if completed else discord.Color.gold()
 
     embed = discord.Embed(
-        title=f"💌 사뭇 건의사항 #{data['number']:03d}",
+        title=f"💌 몽글랑 건의사항 #{data['number']:03d}",
         color=color,
     )
     embed.add_field(name="작성자", value=f"<@{data['author_id']}>", inline=True)
@@ -1568,7 +1568,7 @@ class SuggestionCompleteView(discord.ui.View):
                 )
 
 
-class SuggestionModal(discord.ui.Modal, title="💌 사뭇 건의사항 작성"):
+class SuggestionModal(discord.ui.Modal, title="💌 몽글랑 건의사항 작성"):
     suggestion_title = discord.ui.TextInput(
         label="제목",
         placeholder="예: 레이드 운영 관련 건의",
@@ -1616,7 +1616,7 @@ class SuggestionModal(discord.ui.Modal, title="💌 사뭇 건의사항 작성")
                 type=discord.ChannelType.private_thread,
                 invitable=False,
                 auto_archive_duration=1440,
-                reason=f"사뭇 건의사항 #{number:03d}",
+                reason=f"몽글랑 건의사항 #{number:03d}",
             )
         except discord.Forbidden:
             await interaction.followup.send(
@@ -1719,7 +1719,7 @@ class SuggestionPanelView(discord.ui.View):
 
 def make_suggestion_panel_embed():
     embed = discord.Embed(
-        title="💌 사뭇 건의함",
+        title="💌 몽글랑 건의함",
         description=(
             "길드 운영이나 디스코드 이용 중 건의하고 싶은 내용을 자유롭게 남겨주세요.\n\n"
             "**작성한 건의는 작성자와 운영진만 확인할 수 있습니다.**\n"
@@ -1846,7 +1846,7 @@ async def 모집패널생성(interaction: discord.Interaction):
         return
 
     embed = discord.Embed(
-        title="⚔️ 사뭇 레이드 모집",
+        title="⚔️ 몽글랑 레이드 모집",
         description=(
             "같이 갈 레이드를 모집하거나 이번 주 일정을 확인해보세요.\n\n"
             "**모든 길드원이 자유롭게 모집을 만들 수 있습니다.**\n"
@@ -1906,7 +1906,7 @@ async def 인증패널생성(interaction: discord.Interaction):
     channel_id = get_guild_value(interaction.guild.id, "verify_channel_id")
     target_channel = interaction.guild.get_channel(channel_id) if channel_id else interaction.channel
     embed = discord.Embed(
-        title="🌱 사뭇 서버 입장 안내",
+        title="🌱 몽글랑 서버 입장 안내",
         description=(
             "아래 버튼을 선택해주세요.\n\n"
             "🌱 **길드원 인증**\n→ 길드 가입 및 내부 활동을 원하는 분\n\n"
@@ -1925,7 +1925,7 @@ async def 셀프역할패널생성(interaction: discord.Interaction):
     channel_id = get_guild_value(interaction.guild.id, "selfrole_channel_id")
     target_channel = interaction.guild.get_channel(channel_id) if channel_id else interaction.channel
     embed = discord.Embed(
-        title="🎭 사뭇 셀프 역할 선택",
+        title="🎭 몽글랑 셀프 역할 선택",
         description=(
             "아래 버튼을 눌러 본인에게 맞는 역할을 선택해주세요.\n\n"
             "⚔️ **포지션** — 단일 선택\n"
