@@ -60,6 +60,7 @@ def overview(w):
 
 def install(bot, conn):
     conn.execute("CREATE TABLE IF NOT EXISTS raid_notification_sent (event_key TEXT PRIMARY KEY, sent_at TEXT NOT NULL)")
+    conn.execute("CREATE TABLE IF NOT EXISTS raid_promo_receipts (job TEXT PRIMARY KEY, message TEXT NOT NULL, error TEXT NOT NULL)")
     conn.commit()
     def channel(guild, cfg, key):
         raw=cfg.get(key,"")
@@ -67,6 +68,58 @@ def install(bot, conn):
         if not isinstance(ch,(discord.TextChannel,discord.Thread)) or ch.guild.id!=GUILD:
             return None
         return ch
+
+    async def process_promos(guild):
+        for j in (await api("promos"))["jobs"]:
+            receipt=conn.execute("SELECT message,error FROM raid_promo_receipts WHERE job=?",(j["job"],)).fetchone()
+            if receipt:
+                await api("promos",dict(job=j["job"],message=receipt[0],error=receipt[1]))
+                continue
+            mid=j["message"]; err=""
+            try:
+                ch=channel(guild,{"promo":j["channel"]},"promo")
+                if ch is None:
+                    ch=await guild.fetch_channel(int(j["channel"]))
+                if not isinstance(ch,(discord.TextChannel,discord.Thread)) or ch.guild.id!=GUILD:
+                    raise ValueError("홍보 채널을 확인해 주세요.")
+                if j["action"]=="delete":
+                    try:
+                        msg=await ch.fetch_message(int(mid))
+                        if msg.author.id!=bot.user.id: raise ValueError("몽글봇 메시지가 아닙니다.")
+                        await msg.delete()
+                    except discord.NotFound as e:
+                        if e.code!=10008: raise
+                    mid=""
+                else:
+                    p=j["payload"]; d=p["dealers"]; s=p["supports"]; size=p["size"]
+                    status={"forming":"모집 중","departed":"진행 중","completed":"완료"}.get(p["status"],"모집 중")
+                    if p["status"]=="forming" and d+s>=size: status="모집 완료"
+                    em=discord.Embed(title="⚔️ "+p["name"],description="몽글랑 · "+p["kind"]+" 레이드 · "+status,color=0xb99bd8)
+                    em.add_field(name="출발 일정",value=p["date"]+" ("+DAYS[p["day"]]+") "+p["time"])
+                    em.add_field(name="숙련도",value=p["proficiency"])
+                    em.add_field(name="요구 전투력",value=f'{p["power"]:,} 이상')
+                    em.add_field(name="모집 인원",value=f'{d+s}/{size}명')
+                    em.add_field(name="⚔️ 딜러",value=f'{d}/{size*3//4} · {max(0,size*3//4-d)}자리 남음')
+                    em.add_field(name="🎵 서포터",value=f'{s}/{size//4} · {max(0,size//4-s)}자리 남음')
+                    em.set_footer(text="공대장: "+p["leader"]+" · 수동 업데이트")
+                    v=discord.ui.View()
+                    v.add_item(discord.ui.Button(label="웹앱에서 참가 신청" if p["status"]=="forming" else "웹앱에서 확인",url=PUBLIC))
+                    msg=None
+                    if mid:
+                        try: msg=await ch.fetch_message(int(mid))
+                        except discord.NotFound as e:
+                            if e.code!=10008: raise
+                        if msg and msg.author.id!=bot.user.id: raise ValueError("몽글봇 메시지가 아닙니다.")
+                    if msg: await msg.edit(embed=em,view=v,allowed_mentions=NO_MENTIONS)
+                    else:
+                        msg=await ch.send(embed=em,view=v,allowed_mentions=NO_MENTIONS)
+                        mid=str(msg.id)
+            except discord.Forbidden: err="몽글봇의 채널 보기, 메시지 보내기, 임베드 및 메시지 기록 읽기 권한을 확인하세요."
+            except discord.NotFound: err="홍보 채널을 찾을 수 없습니다."
+            except ValueError as e: err=str(e)[:300]
+            except Exception: err="디스코드 처리 실패. 잠시 후 다시 시도하세요."
+            conn.execute("INSERT OR REPLACE INTO raid_promo_receipts VALUES (?,?,?)",(j["job"],mid,err));conn.commit()
+            await api("promos",dict(job=j["job"],message=mid,error=err))
 
     async def guard(i, staff=False):
         if i.guild_id != GUILD or not allowed(i.user,staff):
@@ -117,7 +170,7 @@ def install(bot, conn):
         try:
             cfg=await api("settings")
             other="alertChannel" if key=="noticeChannel" else "noticeChannel"
-            if cfg[other]==str(ch.id):
+            if key!="promoChannel" and cfg[other]==str(ch.id):
                 await i.followup.send("공지와 알림은 다른 채널로 지정해 주세요.",ephemeral=True);return
             perms=ch.permissions_for(i.guild.me)
             if not (perms.view_channel and perms.send_messages and perms.embed_links):
@@ -126,6 +179,8 @@ def install(bot, conn):
             await i.followup.send(f"설정 완료: {ch.mention}",ephemeral=True)
         except Exception: await i.followup.send("설정 저장 실패",ephemeral=True)
 
+    @bot.tree.command(name="공대홍보채널설정",description="수동 공대 홍보 채널 지정")
+    async def promo_channel(i:discord.Interaction, 채널:discord.TextChannel): await set_channel(i,채널,"promoChannel")
     @bot.tree.command(name="레이드공지채널설정",description="레이드 공지 채널 지정")
     async def notice_channel(i:discord.Interaction, 채널:discord.TextChannel): await set_channel(i,채널,"noticeChannel")
     @bot.tree.command(name="레이드알림채널설정",description="레이드 알림 채널 지정")
@@ -230,6 +285,8 @@ def install(bot, conn):
                     last_reconcile = now
                 except Exception as e:
                     log.warning("Member registry unavailable: %s", type(e).__name__)
+            try: await process_promos(guild)
+            except Exception as e: log.warning("Promo queue unavailable: %s",type(e).__name__)
             cfg=await api("settings")
             if not any(cfg[k] for k in ("weekly","deadline24","deadline1","departure","boss")): return
             now=datetime.now(KST); w=await api("schedule")
