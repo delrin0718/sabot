@@ -158,9 +158,28 @@ def install(bot, conn):
         except Exception:
             await i.followup.send("웹사이트 연결을 확인해 주세요.",ephemeral=True)
 
-    @bot.tree.command(name="웹사이트",description="몽글랑 레이드 웹사이트")
+    def guild_links():
+        planner = PUBLIC.rstrip("/")
+        invite = "https://discord.gg/jJV2DHeDTC"
+        e = discord.Embed(
+            title="🌸 몽글랑 길드 안내",
+            description="레이드 일정과 길드 소식을 아래에서 확인하세요.",
+            color=0xB99BD8,
+        )
+        e.add_field(name="📅 레이드 플래너", value=f"디스코드로 로그인하고 주간 일정, 공대 모집, 월드보스 신청을 확인하세요.\n{planner}", inline=False)
+        e.add_field(name="💬 길드 디스코드", value=f"길드 공지를 확인하고 레이드 음성 채널에 참여하세요.\n{invite}", inline=False)
+        e.set_footer(text="두 주소 복사를 누르면 브라우저에서 두 링크를 한 번에 복사할 수 있어요.")
+        v = discord.ui.View(timeout=None)
+        v.add_item(discord.ui.Button(label="레이드 플래너", emoji="📅", url=planner))
+        v.add_item(discord.ui.Button(label="길드 디스코드", emoji="💬", url=invite))
+        v.add_item(discord.ui.Button(label="두 주소 복사", emoji="📋", url=planner + "/?copy=guild-links"))
+        return e, v
+
+    @bot.tree.command(name="웹사이트",description="몽글랑 레이드 플래너와 길드 디스코드 안내")
     async def website(i:discord.Interaction):
-        if await guard(i): await i.followup.send(view=view(),ephemeral=True)
+        if await guard(i):
+            e, v = guild_links()
+            await i.followup.send(embed=e, view=v, ephemeral=True)
     web_panel_lock = asyncio.Lock()
 
     @bot.tree.command(name="웹앱패널생성",description="현재 채널에 상시 웹앱 접속 패널 생성 또는 업데이트")
@@ -173,16 +192,7 @@ def install(bot, conn):
             return
         async with web_panel_lock:
             try:
-                e = discord.Embed(
-                    title="🌷 몽글랑 레이드 플래너",
-                    description="몽글랑 길드 전용 레이드 관리 웹앱입니다.\n아래 버튼을 눌러 디스코드 계정으로 로그인해 주세요.",
-                    color=0xB99BD8,
-                )
-                e.add_field(name="⚔️ 레이드", value="주간 일정 확인 · 공대 모집 및 참가 신청 · 월드보스", inline=False)
-                e.add_field(name="🌱 길드 생활", value="캐릭터 관리 · 길드원 명단 · 휴가 및 부재 신청", inline=False)
-                e.set_footer(text="몽글랑 · Raid Planner | 길드원 전용")
-                v = discord.ui.View(timeout=None)
-                v.add_item(discord.ui.Button(label="웹앱 바로가기", emoji="🌐", url=PUBLIC))
+                e, v = guild_links()
                 row = conn.execute("SELECT message FROM raid_web_panels WHERE guild=? AND channel=?", (str(i.guild_id), str(ch.id))).fetchone()
                 msg = None
                 if row:
