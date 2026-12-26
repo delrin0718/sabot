@@ -177,12 +177,59 @@ def install(bot, conn):
             conn.execute("DELETE FROM raid_notification_sent WHERE event_key=?",(key,));conn.commit()
             raise
 
+    async def reconcile_member(guild, user_id):
+        if guild.id != GUILD or not ROLES or not STAFF:
+            return
+        try:
+            member = await guild.fetch_member(int(user_id))
+        except discord.NotFound as e:
+            if e.code != 10007:
+                raise
+            await api("member-purge", {"id": str(user_id), "guildId": str(GUILD), "absent": True, "roles": []})
+            return
+        if not member.pending and not allowed(member):
+            await api("member-purge", {"id": str(user_id), "guildId": str(GUILD), "absent": False, "roles": [str(r.id) for r in member.roles]})
+
+    async def member_removed(payload):
+        if payload.guild_id != GUILD:
+            return
+        guild = bot.get_guild(GUILD)
+        if guild:
+            try:
+                await reconcile_member(guild, payload.user.id)
+            except Exception as e:
+                log.warning("Member purge deferred: %s", type(e).__name__)
+
+    async def member_updated(before, after):
+        if after.guild.id == GUILD and allowed(before) and not allowed(after) and not after.pending:
+            try:
+                await reconcile_member(after.guild, after.id)
+            except Exception as e:
+                log.warning("Member role purge deferred: %s", type(e).__name__)
+
+    bot.add_listener(member_removed, "on_raw_member_remove")
+    bot.add_listener(member_updated, "on_member_update")
+    last_reconcile = None
+
     @tasks.loop(seconds=60)
     async def poll():
         if not URL or not KEY or not GUILD: return
         guild=bot.get_guild(GUILD)
         if not guild: return
+        nonlocal last_reconcile
         try:
+            now = datetime.now(KST)
+            if last_reconcile is None or now - last_reconcile >= timedelta(minutes=5):
+                try:
+                    registry = await api("members")
+                    for user_id in registry["ids"]:
+                        try:
+                            await reconcile_member(guild, user_id)
+                        except Exception as e:
+                            log.warning("Member reconciliation deferred: %s", type(e).__name__)
+                    last_reconcile = now
+                except Exception as e:
+                    log.warning("Member registry unavailable: %s", type(e).__name__)
             cfg=await api("settings")
             if not any(cfg[k] for k in ("weekly","deadline24","deadline1","departure","boss")): return
             now=datetime.now(KST); w=await api("schedule")
