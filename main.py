@@ -273,11 +273,11 @@ class VerifyView(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
 
-    @discord.ui.button(label="🌱 길드원 인증", style=discord.ButtonStyle.success, custom_id="guild_member_verify_button")
+    @discord.ui.button(label="길드원 인증", emoji="🌱", style=discord.ButtonStyle.success, custom_id="guild_member_verify_button")
     async def guild_member_verify(self, interaction: discord.Interaction, button: discord.ui.Button):
         await interaction.response.send_modal(VerifyModal())
 
-    @discord.ui.button(label="🎫 손님 입장", style=discord.ButtonStyle.secondary, custom_id="guest_join_button")
+    @discord.ui.button(label="손님 입장", emoji="🎫", style=discord.ButtonStyle.secondary, custom_id="guest_join_button")
     async def guest_join(self, interaction: discord.Interaction, button: discord.ui.Button):
         guild = interaction.guild
         member = interaction.user
@@ -849,14 +849,15 @@ async def 인증패널생성(interaction: discord.Interaction):
     channel_id = get_guild_value(interaction.guild.id, "verify_channel_id")
     target_channel = interaction.guild.get_channel(channel_id) if channel_id else interaction.channel
     embed = discord.Embed(
-        title="🌱 몽글랑 서버 입장 안내",
+        title="🌷 몽글랑 입장 안내",
         description=(
-            "아래 버튼을 선택해주세요.\n\n"
-            "🌱 **길드원 인증**\n→ 길드 가입 및 내부 활동을 원하는 분\n\n"
-            "🎫 **손님 입장**\n→ 외부 공대 / 지인 / 놀러오신 분\n\n"
-            "※ 길드원 인증 시 작성한 소개는\n🌱｜신입소개 채널에 자동 업로드됩니다."
+            "몽글랑에 오신 것을 환영합니다!\n\n"
+            "서버 이용 목적에 맞는 버튼을 선택해 주세요.\n\n"
+            "🌱 **길드원 인증**\n몽글랑 소속 길드원\n\n"
+            "🎫 **손님 입장**\n외부 공대원, 지인 및 방문자\n\n"
+            "※ 길드원 인증 시 작성한 소개는 신입소개 채널에 자동으로 등록됩니다."
         ),
-        color=discord.Color.green(),
+        color=discord.Color(0xB99BD8),
     )
     await target_channel.send(embed=embed, view=VerifyView())
     await interaction.response.send_message(f"인증 패널 생성 완료: {target_channel.mention}", ephemeral=True)
