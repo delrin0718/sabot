@@ -91,11 +91,11 @@ for col in [
 # Constants
 # =========================
 POSITION_ROLES = ["⚔️ 딜러", "🎵 서포터"]
-TIME_ROLES = ["🌙 밤반", "☀️ 낮반", "🌌 새벽반"]
-VOICE_ROLES = ["🎤 음성 가능", "🔇 듣코"]
-# 기존 불가 역할 보유자가 새 음성 역할을 선택하면 이전 역할도 해제합니다.
-VOICE_ROLE_GROUP = VOICE_ROLES + ["🚫 음성·듣코 불가"]
-STYLE_ROLES = ["🐣 트라이 선호", "🔥 숙련 선호", "🤝 숙련도 상관없음"]
+DAY_ROLES = ["평일", "주말", "둘 다"]
+STYLE_ROLES = ["빠른 클리어", "여유로운 진행"]
+SUPPORT_ROLES = ["공대장 가능", "트라이 도우미", "둘 다 가능"]
+LEGACY_DAY_ROLES = ["🌙 밤반", "☀️ 낮반", "🌌 새벽반"]
+LEGACY_STYLE_ROLES = ["🐣 트라이 선호", "🔥 숙련 선호", "🤝 숙련도 상관없음"]
 
 # =========================
 # Generic helpers
@@ -304,55 +304,56 @@ class SelfRoleView(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
 
-    @discord.ui.button(label="⚔️ 딜러", style=discord.ButtonStyle.primary, custom_id="role_dealer")
+    @discord.ui.button(label="⚔️ 딜러", style=discord.ButtonStyle.primary, custom_id="role_dealer", row=0)
     async def role_dealer(self, interaction, button):
         _, msg = await set_single_role(interaction.user, "⚔️ 딜러", POSITION_ROLES)
         await interaction.response.send_message(msg, ephemeral=True)
 
-    @discord.ui.button(label="🎵 서포터", style=discord.ButtonStyle.primary, custom_id="role_support")
+    @discord.ui.button(label="🎵 서포터", style=discord.ButtonStyle.primary, custom_id="role_support", row=0)
     async def role_support(self, interaction, button):
         _, msg = await set_single_role(interaction.user, "🎵 서포터", POSITION_ROLES)
         await interaction.response.send_message(msg, ephemeral=True)
 
-    @discord.ui.button(label="🌙 밤반", style=discord.ButtonStyle.secondary, custom_id="role_night")
-    async def role_night(self, interaction, button):
-        _, msg = await toggle_role(interaction.user, "🌙 밤반")
+    @discord.ui.button(label="평일", style=discord.ButtonStyle.secondary, custom_id="role_weekday", row=1)
+    async def role_weekday(self, interaction, button):
+        _, msg = await set_single_role(interaction.user, "평일", DAY_ROLES + LEGACY_DAY_ROLES)
         await interaction.response.send_message(msg, ephemeral=True)
 
-    @discord.ui.button(label="☀️ 낮반", style=discord.ButtonStyle.secondary, custom_id="role_day")
-    async def role_day(self, interaction, button):
-        _, msg = await toggle_role(interaction.user, "☀️ 낮반")
+    @discord.ui.button(label="주말", style=discord.ButtonStyle.secondary, custom_id="role_weekend", row=1)
+    async def role_weekend(self, interaction, button):
+        _, msg = await set_single_role(interaction.user, "주말", DAY_ROLES + LEGACY_DAY_ROLES)
         await interaction.response.send_message(msg, ephemeral=True)
 
-    @discord.ui.button(label="🌌 새벽반", style=discord.ButtonStyle.secondary, custom_id="role_dawn")
-    async def role_dawn(self, interaction, button):
-        _, msg = await toggle_role(interaction.user, "🌌 새벽반")
+    @discord.ui.button(label="둘 다", style=discord.ButtonStyle.secondary, custom_id="role_both_days", row=1)
+    async def role_both_days(self, interaction, button):
+        _, msg = await set_single_role(interaction.user, "둘 다", DAY_ROLES + LEGACY_DAY_ROLES)
         await interaction.response.send_message(msg, ephemeral=True)
 
-    @discord.ui.button(label="🎤 음성 가능", style=discord.ButtonStyle.success, custom_id="role_voice")
-    async def role_voice(self, interaction, button):
-        _, msg = await set_single_role(interaction.user, "🎤 음성 가능", VOICE_ROLE_GROUP)
+    @discord.ui.button(label="빠른 클리어", style=discord.ButtonStyle.success, custom_id="role_fast", row=2)
+    async def role_fast(self, interaction, button):
+        _, msg = await set_single_role(interaction.user, "빠른 클리어", STYLE_ROLES + LEGACY_STYLE_ROLES)
         await interaction.response.send_message(msg, ephemeral=True)
 
-    @discord.ui.button(label="🔇 듣코", style=discord.ButtonStyle.success, custom_id="role_listen")
-    async def role_listen(self, interaction, button):
-        _, msg = await set_single_role(interaction.user, "🔇 듣코", VOICE_ROLE_GROUP)
+    @discord.ui.button(label="여유로운 진행", style=discord.ButtonStyle.success, custom_id="role_relaxed", row=2)
+    async def role_relaxed(self, interaction, button):
+        _, msg = await set_single_role(interaction.user, "여유로운 진행", STYLE_ROLES + LEGACY_STYLE_ROLES)
         await interaction.response.send_message(msg, ephemeral=True)
 
-    @discord.ui.button(label="🐣 트라이 선호", style=discord.ButtonStyle.danger, custom_id="role_try")
-    async def role_try(self, interaction, button):
-        _, msg = await set_single_role(interaction.user, "🐣 트라이 선호", STYLE_ROLES)
+    @discord.ui.button(label="공대장 가능", style=discord.ButtonStyle.secondary, custom_id="role_lead_raid", row=3)
+    async def role_lead_raid(self, interaction, button):
+        _, msg = await set_single_role(interaction.user, "공대장 가능", SUPPORT_ROLES)
         await interaction.response.send_message(msg, ephemeral=True)
 
-    @discord.ui.button(label="🔥 숙련 선호", style=discord.ButtonStyle.danger, custom_id="role_exp")
-    async def role_exp(self, interaction, button):
-        _, msg = await set_single_role(interaction.user, "🔥 숙련 선호", STYLE_ROLES)
+    @discord.ui.button(label="트라이 도우미", style=discord.ButtonStyle.secondary, custom_id="role_help_raid", row=3)
+    async def role_help_raid(self, interaction, button):
+        _, msg = await set_single_role(interaction.user, "트라이 도우미", SUPPORT_ROLES)
         await interaction.response.send_message(msg, ephemeral=True)
 
-    @discord.ui.button(label="🤝 숙련도 상관없음", style=discord.ButtonStyle.danger, custom_id="role_any")
-    async def role_any(self, interaction, button):
-        _, msg = await set_single_role(interaction.user, "🤝 숙련도 상관없음", STYLE_ROLES)
+    @discord.ui.button(label="둘 다 가능", style=discord.ButtonStyle.secondary, custom_id="role_both_support", row=3)
+    async def role_both_support(self, interaction, button):
+        _, msg = await set_single_role(interaction.user, "둘 다 가능", SUPPORT_ROLES)
         await interaction.response.send_message(msg, ephemeral=True)
+
 
 # =========================
 # Roster registration
@@ -866,19 +867,31 @@ async def 인증패널생성(interaction: discord.Interaction):
 async def 셀프역할패널생성(interaction: discord.Interaction):
     channel_id = get_guild_value(interaction.guild.id, "selfrole_channel_id")
     target_channel = interaction.guild.get_channel(channel_id) if channel_id else interaction.channel
+    await interaction.response.defer(ephemeral=True)
+    missing = [name for name in POSITION_ROLES + DAY_ROLES + STYLE_ROLES + SUPPORT_ROLES if not find_role(interaction.guild, name)]
+    if missing:
+        try:
+            for name in missing:
+                await interaction.guild.create_role(name=name, permissions=discord.Permissions.none(), reason="몽글랑 셀프 역할 패널")
+        except discord.HTTPException:
+            await interaction.followup.send("역할 생성 실패: 봇의 역할 관리 권한을 확인하거나 필요한 역할을 직접 생성해 주세요.", ephemeral=True)
+            return
     embed = discord.Embed(
         title="🎭 몽글랑 셀프 역할 선택",
         description=(
             "아래 버튼을 눌러 본인에게 맞는 역할을 선택해주세요.\n\n"
             "⚔️ **포지션** — 단일 선택\n"
-            "🌙 **플레이 시간대** — 중복 선택 가능\n"
-            "🎧 **플레이 스타일** — 단일 선택\n"
-            "🔥 **레이드 성향** — 단일 선택"
+            "📅 **활동 요일** — 평일 / 주말 / 둘 다 (단일 선택)\n"
+            "🔥 **레이드 성향** — 빠른 클리어 / 여유로운 진행 (단일 선택)\n"
+            "🌱 **레이드 지원** — 공대장 가능 / 트라이 도우미 / 둘 다 가능 (단일 선택)\n"
+            "※ 레이드 지원은 필수가 아닙니다. 해당되는 분만 자유롭게 선택해 주세요.\n"
+            "※ 선택한 버튼을 다시 누르면 역할이 해제됩니다.\n"
+            "※ 길드 레이드 참여 시 음성채널 및 마이크 사용은 필수입니다."
         ),
         color=discord.Color.blurple(),
     )
     await target_channel.send(embed=embed, view=SelfRoleView())
-    await interaction.response.send_message(f"셀프 역할 패널 생성 완료: {target_channel.mention}", ephemeral=True)
+    await interaction.followup.send(f"셀프 역할 패널 생성 완료: {target_channel.mention}", ephemeral=True)
 
 
 from raid_bridge import install
