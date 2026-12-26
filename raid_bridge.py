@@ -1,4 +1,6 @@
 import os
+import asyncio
+import uuid
 import logging
 from datetime import datetime, timedelta, timezone
 import aiohttp
@@ -169,6 +171,41 @@ def install(bot, conn):
     @bot.tree.command(name="월드보스",description="월드보스 참석 현황")
     async def boss(i:discord.Interaction): await query(i,"월드보스")
 
+    voice_lock=asyncio.Lock()
+
+    async def voice_state_changed(member,before,after):
+        if member.guild.id!=GUILD or before.channel==after.channel: return
+        # Record occupancy changes for tracked rooms only, including guests.
+        for ch in (before.channel,after.channel):
+            if ch and conn.execute("SELECT 1 FROM raid_voice_rooms WHERE channel=?",(str(ch.id),)).fetchone():
+                conn.execute("UPDATE raid_voice_rooms SET empty_since=? WHERE channel=?",("" if ch.members else datetime.now(KST).isoformat(),str(ch.id)));conn.commit()
+        if member.bot or not allowed(member) or not isinstance(after.channel,discord.VoiceChannel): return
+        try:
+            cfg=await api("settings")
+            trigger=cfg.get("voiceTrigger","")
+            if str(after.channel.id)!=trigger: return
+            async with voice_lock:
+                guild=member.guild
+                if not member.voice or member.voice.channel!=after.channel: return
+                category=guild.get_channel(int(cfg["voiceCategory"])) if cfg.get("voiceCategory","").isdigit() else None
+                if not isinstance(category,discord.CategoryChannel): return
+                if conn.execute("SELECT 1 FROM raid_voice_rooms WHERE channel=?",(trigger,)).fetchone(): return
+                me=guild.me
+                if not me or not category.permissions_for(me).manage_channels or not after.channel.permissions_for(me).move_members: return
+                names={ch.name for ch in category.channels}
+                n=1
+                while f"레이드 {n}번방" in names: n+=1
+                ch=await guild.create_voice_channel(f"레이드 {n}번방",category=category,user_limit=8,reason="몽글랑 기준 음성채널 입장")
+                conn.execute("INSERT INTO raid_voice_rooms VALUES (?,?,?,?)",("auto",uuid.uuid4().hex,str(ch.id),datetime.now(KST).isoformat()));conn.commit()
+                if member.voice and member.voice.channel==after.channel:
+                    perms=ch.permissions_for(member)
+                    if perms.view_channel and perms.connect and ch.permissions_for(me).move_members and ch.permissions_for(me).connect:
+                        await member.move_to(ch,reason="몽글랑 임시 레이드 음성채널")
+        except Exception as e:
+            log.warning("Automatic raid voice creation/move failed: %s",type(e).__name__)
+
+    bot.add_listener(voice_state_changed,"on_voice_state_update")
+
     @bot.tree.command(name="레이드음성채널",description="내 공대 전용 임시 음성채널 만들기")
     async def raid_voice(i:discord.Interaction, 공대이름:str):
         if not await guard(i): return
@@ -185,7 +222,7 @@ def install(bot, conn):
                 ch=i.guild.get_channel(int(existing[0]))
                 if ch:
                     await i.followup.send("이미 생성된 음성채널: "+ch.mention,ephemeral=True);return
-            ch=await i.guild.create_voice_channel(("레이드 · "+g["name"])[:100],category=category,user_limit=g["size"],reason="몽글랑 임시 레이드 음성채널")
+            ch=await i.guild.create_voice_channel(("레이드 · "+g["name"])[:100],category=category,user_limit=8,reason="몽글랑 임시 레이드 음성채널")
             conn.execute("INSERT OR REPLACE INTO raid_voice_rooms VALUES (?,?,?,?)",(w["week"],g["id"],str(ch.id),datetime.now(KST).isoformat()));conn.commit()
             await i.followup.send("음성채널 생성 완료: "+ch.mention+" · 10분간 비어 있으면 자동 삭제됩니다.",ephemeral=True)
         except Exception: await i.followup.send("음성채널 생성 실패. 카테고리 및 봇 권한을 확인하세요.",ephemeral=True)
@@ -200,6 +237,9 @@ def install(bot, conn):
                     conn.execute("DELETE FROM raid_voice_rooms WHERE week=? AND gid=?",(week,gid));conn.commit();continue
                 except discord.HTTPException: continue
             if not isinstance(ch,discord.VoiceChannel): continue
+            if ch.user_limit!=8:
+                try: await ch.edit(user_limit=8,reason="몽글랑 임시 음성채널 8인 고정")
+                except discord.HTTPException: pass
             if ch.members:
                 if empty: conn.execute("UPDATE raid_voice_rooms SET empty_since='' WHERE week=? AND gid=?",(week,gid))
             elif not empty: conn.execute("UPDATE raid_voice_rooms SET empty_since=? WHERE week=? AND gid=?",(now.isoformat(),week,gid))
