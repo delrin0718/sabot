@@ -91,9 +91,9 @@ for col in [
 # Constants
 # =========================
 POSITION_ROLES = ["⚔️ 딜러", "🎵 서포터"]
-DAY_ROLES = ["평일", "주말", "둘 다"]
-STYLE_ROLES = ["빠른 클리어", "여유로운 진행"]
-SUPPORT_ROLES = ["공대장 가능", "트라이 도우미", "둘 다 가능"]
+DAY_ROLES = ["📅 평일", "🌴 주말", "🗓️ 둘 다"]
+STYLE_ROLES = ["⚡ 빠른 클리어", "🍃 여유로운 진행"]
+SUPPORT_ROLES = ["📢 공대장 가능", "🐣 트라이 도우미", "🤝 둘 다 가능"]
 LEGACY_DAY_ROLES = ["🌙 밤반", "☀️ 낮반", "🌌 새벽반"]
 LEGACY_STYLE_ROLES = ["🐣 트라이 선호", "🔥 숙련 선호", "🤝 숙련도 상관없음"]
 
@@ -166,8 +166,46 @@ async def fetch_lostark_siblings(character_name):
             return await response.json()
 
 
+SELF_ROLE_RENAMES = {
+    "평일": "📅 평일",
+    "주말": "🌴 주말",
+    "둘 다": "🗓️ 둘 다",
+    "빠른 클리어": "⚡ 빠른 클리어",
+    "여유로운 진행": "🍃 여유로운 진행",
+    "공대장 가능": "📢 공대장 가능",
+    "트라이 도우미": "🐣 트라이 도우미",
+    "둘 다 가능": "🤝 둘 다 가능"
+}
+SELF_ROLE_OLD_NAMES = {new: old for old, new in SELF_ROLE_RENAMES.items()}
+
+
 def find_role(guild, role_name):
-    return discord.utils.get(guild.roles, name=role_name)
+    role = discord.utils.get(guild.roles, name=role_name)
+    if role is None and role_name in SELF_ROLE_OLD_NAMES:
+        role = discord.utils.get(guild.roles, name=SELF_ROLE_OLD_NAMES[role_name])
+    return role
+
+
+async def migrate_self_role_names(guild):
+    # Rename only unique, existing roles. Never delete, merge or replace role IDs.
+    roles = await guild.fetch_roles()
+    for old, new in SELF_ROLE_RENAMES.items():
+        old_roles = [role for role in roles if role.name == old]
+        new_roles = [role for role in roles if role.name == new]
+        if not old_roles:
+            continue
+        if len(old_roles) != 1 or new_roles:
+            print(f"셀프 역할 이름 변경 보류 (중복): {old} -> {new}")
+            continue
+        role = old_roles[0]
+        if role.managed or not guild.me or not guild.me.guild_permissions.manage_roles or role >= guild.me.top_role:
+            print(f"셀프 역할 이름 변경 보류 (권한): {old}")
+            continue
+        try:
+            await role.edit(name=new, reason="몽글랑 셀프 역할 이모지 통일")
+            print(f"셀프 역할 이름 변경 완료: {old} -> {new}")
+        except discord.HTTPException as e:
+            print(f"셀프 역할 이름 변경 실패: {old} ({e.status})")
 
 
 async def set_single_role(member, role_name, group):
@@ -180,7 +218,7 @@ async def set_single_role(member, role_name, group):
         for name in group
         if (role := find_role(member.guild, name))
         and role in member.roles
-        and role.name != role_name
+        and role.id != add_role.id
     ]
     if remove_roles:
         await member.remove_roles(*remove_roles)
@@ -316,42 +354,42 @@ class SelfRoleView(discord.ui.View):
 
     @discord.ui.button(label="평일", emoji="📅", style=discord.ButtonStyle.secondary, custom_id="role_weekday", row=1)
     async def role_weekday(self, interaction, button):
-        _, msg = await set_single_role(interaction.user, "평일", DAY_ROLES + LEGACY_DAY_ROLES)
+        _, msg = await set_single_role(interaction.user, "📅 평일", DAY_ROLES + LEGACY_DAY_ROLES)
         await interaction.response.send_message(msg, ephemeral=True)
 
     @discord.ui.button(label="주말", emoji="🌴", style=discord.ButtonStyle.secondary, custom_id="role_weekend", row=1)
     async def role_weekend(self, interaction, button):
-        _, msg = await set_single_role(interaction.user, "주말", DAY_ROLES + LEGACY_DAY_ROLES)
+        _, msg = await set_single_role(interaction.user, "🌴 주말", DAY_ROLES + LEGACY_DAY_ROLES)
         await interaction.response.send_message(msg, ephemeral=True)
 
     @discord.ui.button(label="둘 다", emoji="🗓️", style=discord.ButtonStyle.secondary, custom_id="role_both_days", row=1)
     async def role_both_days(self, interaction, button):
-        _, msg = await set_single_role(interaction.user, "둘 다", DAY_ROLES + LEGACY_DAY_ROLES)
+        _, msg = await set_single_role(interaction.user, "🗓️ 둘 다", DAY_ROLES + LEGACY_DAY_ROLES)
         await interaction.response.send_message(msg, ephemeral=True)
 
     @discord.ui.button(label="빠른 클리어", emoji="⚡", style=discord.ButtonStyle.danger, custom_id="role_fast", row=2)
     async def role_fast(self, interaction, button):
-        _, msg = await set_single_role(interaction.user, "빠른 클리어", STYLE_ROLES + LEGACY_STYLE_ROLES)
+        _, msg = await set_single_role(interaction.user, "⚡ 빠른 클리어", STYLE_ROLES + LEGACY_STYLE_ROLES)
         await interaction.response.send_message(msg, ephemeral=True)
 
     @discord.ui.button(label="여유로운 진행", emoji="🍃", style=discord.ButtonStyle.danger, custom_id="role_relaxed", row=2)
     async def role_relaxed(self, interaction, button):
-        _, msg = await set_single_role(interaction.user, "여유로운 진행", STYLE_ROLES + LEGACY_STYLE_ROLES)
+        _, msg = await set_single_role(interaction.user, "🍃 여유로운 진행", STYLE_ROLES + LEGACY_STYLE_ROLES)
         await interaction.response.send_message(msg, ephemeral=True)
 
     @discord.ui.button(label="공대장 가능", emoji="📢", style=discord.ButtonStyle.success, custom_id="role_lead_raid", row=3)
     async def role_lead_raid(self, interaction, button):
-        _, msg = await set_single_role(interaction.user, "공대장 가능", SUPPORT_ROLES)
+        _, msg = await set_single_role(interaction.user, "📢 공대장 가능", SUPPORT_ROLES)
         await interaction.response.send_message(msg, ephemeral=True)
 
     @discord.ui.button(label="트라이 도우미", emoji="🐣", style=discord.ButtonStyle.success, custom_id="role_help_raid", row=3)
     async def role_help_raid(self, interaction, button):
-        _, msg = await set_single_role(interaction.user, "트라이 도우미", SUPPORT_ROLES)
+        _, msg = await set_single_role(interaction.user, "🐣 트라이 도우미", SUPPORT_ROLES)
         await interaction.response.send_message(msg, ephemeral=True)
 
     @discord.ui.button(label="둘 다 가능", emoji="🤝", style=discord.ButtonStyle.success, custom_id="role_both_support", row=3)
     async def role_both_support(self, interaction, button):
-        _, msg = await set_single_role(interaction.user, "둘 다 가능", SUPPORT_ROLES)
+        _, msg = await set_single_role(interaction.user, "🤝 둘 다 가능", SUPPORT_ROLES)
         await interaction.response.send_message(msg, ephemeral=True)
 
 
@@ -869,6 +907,10 @@ async def 셀프역할패널생성(interaction: discord.Interaction):
     channel_id = get_guild_value(interaction.guild.id, "selfrole_channel_id")
     target_channel = interaction.guild.get_channel(channel_id) if channel_id else interaction.channel
     await interaction.response.defer(ephemeral=True)
+    try:
+        await migrate_self_role_names(interaction.guild)
+    except discord.HTTPException:
+        print("셀프 역할 이름 조회 실패")
     missing = [name for name in POSITION_ROLES + DAY_ROLES + STYLE_ROLES + SUPPORT_ROLES if not find_role(interaction.guild, name)]
     if missing:
         try:
@@ -932,6 +974,13 @@ async def on_ready():
         print(f"슬래시 명령어 동기화 완료: {len(synced)}개")
     except Exception as e:
         print(e)
+
+    guild = bot.get_guild(int(os.getenv("RAID_GUILD_ID") or "1427593769548775506"))
+    if guild:
+        try:
+            await migrate_self_role_names(guild)
+        except discord.HTTPException as e:
+            print(f"셀프 역할 이름 조회 실패: {e.status}")
 
     if not raid_loop.is_running():
         raid_loop.start()
