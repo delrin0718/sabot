@@ -53,7 +53,7 @@ def embed(title, lines):
     return discord.Embed(title=title, description="\n".join(lines)[:3900] or "등록된 정보가 없습니다.", color=0xc6a3df)
 
 def overview(w):
-    return [f'{w["week"]} 주간 · 공식 일정 {DAYS[w["day"]]}요일 {w["time"]}',
+    return [f'{w["week"]} 주간 · 월드보스 이번 주 휴식' if w.get("bossPaused") else f'{w["week"]} 주간 · 월드보스 {DAYS[w["day"]]}요일 {w["time"]}',
             f'신청 {w["appliedCount"]}/{w["memberCount"]}명 · 캐릭터 {w["applicationCount"]}건',
             "신청 마감: "+("마감됨" if w["closed"] else w["deadline"] or "미설정"),
             "기존 정기 신청은 다음 주에도 유지됩니다. 월드보스는 매주 새로 신청하세요."]
@@ -82,7 +82,7 @@ def install(bot, conn):
             if kind=="내일정":
                 lines=[group_line(g)+"\n"+", ".join(p["name"] for p in g["participants"] if p["memberId"]==str(i.user.id))
                        for g in w["groups"] if any(p["memberId"]==str(i.user.id) for p in g["participants"])]
-                if any(p["memberId"]==str(i.user.id) for p in w["worldBoss"]):
+                if not w.get("bossPaused") and any(p["memberId"]==str(i.user.id) for p in w["worldBoss"]):
                     lines.append(f'월드보스 · {DAYS[w["day"]]} {w["time"]}')
             elif kind=="빈자리":
                 lines=[]
@@ -92,7 +92,7 @@ def install(bot, conn):
                         lines.append(group_line(g)+f" · 딜러 {d}, 서포터 {s} 자리")
                 lines.append("전투력 및 일정 조건은 웹사이트에서 확인하세요.")
             elif kind=="공대현황": lines=[group_line(g) for g in w["groups"]]
-            elif kind=="월드보스": lines=[f'{DAYS[w["day"]]}요일 {w["time"]} · 참석 {len(w["worldBoss"])}명']+[p["name"] for p in w["worldBoss"]]
+            elif kind=="월드보스": lines=["이번 주 월드보스는 쉬어갑니다."] if w.get("bossPaused") else [f'{DAYS[w["day"]]}요일 {w["time"]} · 참석 {len(w["worldBoss"])}명']+[p["name"] for p in w["worldBoss"]]
             else: lines=overview(w)
             await i.followup.send(embed=embed(kind,lines),view=view(),ephemeral=True,allowed_mentions=NO_MENTIONS)
         except Exception:
@@ -250,7 +250,7 @@ def install(bot, conn):
                     t=date_at(w,g["day"],g["time"])
                     if g["status"]=="forming" and g["participants"] and due(t-timedelta(minutes=cfg["departureMinutes"])):
                         events.setdefault(t,[]).append((g["id"],group_line(g),[p["memberId"] for p in g["participants"]]))
-            if cfg["boss"]:
+            if cfg["boss"] and not w.get("bossPaused"):
                 t=date_at(w,w["day"],w["time"])
                 if due(t-timedelta(minutes=cfg["bossMinutes"])):
                     events.setdefault(t,[]).append(("boss","월드보스 · "+DAYS[w["day"]]+" "+w["time"],[p["memberId"] for p in w["worldBoss"]]))
