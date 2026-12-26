@@ -881,34 +881,8 @@ async def 셀프역할패널생성(interaction: discord.Interaction):
     await interaction.response.send_message(f"셀프 역할 패널 생성 완료: {target_channel.mention}", ephemeral=True)
 
 
-@bot.tree.command(name="대표캐릭등록")
-async def 대표캐릭등록(interaction: discord.Interaction, 캐릭터명: str):
-    await interaction.response.defer(ephemeral=True)
-    siblings = await fetch_lostark_siblings(캐릭터명)
-    if not siblings:
-        await interaction.followup.send("캐릭터 조회 실패", ephemeral=True)
-        return
-    await interaction.followup.send("등록할 캐릭터 선택", view=RosterRegisterView(siblings), ephemeral=True)
-
-
-@bot.tree.command(name="내캐릭터")
-async def 내캐릭터(interaction: discord.Interaction):
-    roster = load_roster(interaction.user.id)
-    if not roster:
-        await interaction.response.send_message("등록된 캐릭터 없음", ephemeral=True)
-        return
-    names = "\n".join(
-        f"{c['CharacterName']} / {c.get('CharacterClassName', '직업없음')} / Lv.{get_item_level(c)}"
-        for c in roster[:25]
-    )
-    await interaction.response.send_message(names, ephemeral=True)
-
-
-@bot.tree.command(name="캐릭터초기화")
-async def 캐릭터초기화(interaction: discord.Interaction):
-    clear_roster(interaction.user.id)
-    await interaction.response.send_message("캐릭터 초기화 완료", ephemeral=True)
-
+from raid_bridge import install
+raid_loop = install(bot, conn)
 
 # =========================
 # Events
@@ -945,6 +919,8 @@ async def on_ready():
     except Exception as e:
         print(e)
 
+    if not raid_loop.is_running():
+        raid_loop.start()
     print(f"{bot.user} 로그인 완료")
 
 
