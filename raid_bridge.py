@@ -61,6 +61,7 @@ def overview(w):
 def install(bot, conn):
     conn.execute("CREATE TABLE IF NOT EXISTS raid_notification_sent (event_key TEXT PRIMARY KEY, sent_at TEXT NOT NULL)")
     conn.execute("CREATE TABLE IF NOT EXISTS raid_promo_receipts (job TEXT PRIMARY KEY, message TEXT NOT NULL, error TEXT NOT NULL)")
+    conn.execute("CREATE TABLE IF NOT EXISTS raid_voice_rooms (week TEXT, gid TEXT, channel TEXT, empty_since TEXT, PRIMARY KEY(week,gid))")
     conn.commit()
     def channel(guild, cfg, key):
         raw=cfg.get(key,"")
@@ -164,6 +165,63 @@ def install(bot, conn):
     async def empty(i:discord.Interaction): await query(i,"빈자리")
     @bot.tree.command(name="월드보스",description="월드보스 참석 현황")
     async def boss(i:discord.Interaction): await query(i,"월드보스")
+
+    @bot.tree.command(name="레이드음성채널",description="내 공대 전용 임시 음성채널 만들기")
+    async def raid_voice(i:discord.Interaction, 공대이름:str):
+        if not await guard(i): return
+        try:
+            w=await api("schedule"); cfg=await api("settings")
+            groups=[g for g in w["groups"] if g["name"]==공대이름 and g["status"]!="completed" and (g.get("createdBy")==str(i.user.id) or allowed(i.user,True))]
+            if len(groups)!=1:
+                await i.followup.send("현재 주차의 본인 공대 이름을 정확히 입력해 주세요. 이름이 중복되면 운영진에게 문의하세요.",ephemeral=True);return
+            g=groups[0]; category=i.guild.get_channel(int(cfg["voiceCategory"])) if cfg.get("voiceCategory","").isdigit() else None
+            if not isinstance(category,discord.CategoryChannel) or not category.permissions_for(i.guild.me).manage_channels:
+                await i.followup.send("운영진에게 음성 카테고리 설정 및 몽글봇 채널 관리 권한을 요청하세요.",ephemeral=True);return
+            existing=conn.execute("SELECT channel FROM raid_voice_rooms WHERE week=? AND gid=?",(w["week"],g["id"])).fetchone()
+            if existing:
+                ch=i.guild.get_channel(int(existing[0]))
+                if ch:
+                    await i.followup.send("이미 생성된 음성채널: "+ch.mention,ephemeral=True);return
+            ch=await i.guild.create_voice_channel(("레이드 · "+g["name"])[:100],category=category,user_limit=g["size"],reason="몽글랑 임시 레이드 음성채널")
+            conn.execute("INSERT OR REPLACE INTO raid_voice_rooms VALUES (?,?,?,?)",(w["week"],g["id"],str(ch.id),datetime.now(KST).isoformat()));conn.commit()
+            await i.followup.send("음성채널 생성 완료: "+ch.mention+" · 10분간 비어 있으면 자동 삭제됩니다.",ephemeral=True)
+        except Exception: await i.followup.send("음성채널 생성 실패. 카테고리 및 봇 권한을 확인하세요.",ephemeral=True)
+
+    async def cleanup_voice(guild):
+        now=datetime.now(KST)
+        for week,gid,cid,empty in conn.execute("SELECT week,gid,channel,empty_since FROM raid_voice_rooms").fetchall():
+            ch=guild.get_channel(int(cid))
+            if not ch:
+                try: ch=await guild.fetch_channel(int(cid))
+                except discord.NotFound:
+                    conn.execute("DELETE FROM raid_voice_rooms WHERE week=? AND gid=?",(week,gid));conn.commit();continue
+                except discord.HTTPException: continue
+            if not isinstance(ch,discord.VoiceChannel): continue
+            if ch.members:
+                if empty: conn.execute("UPDATE raid_voice_rooms SET empty_since='' WHERE week=? AND gid=?",(week,gid))
+            elif not empty: conn.execute("UPDATE raid_voice_rooms SET empty_since=? WHERE week=? AND gid=?",(now.isoformat(),week,gid))
+            elif now-datetime.fromisoformat(empty)>=timedelta(minutes=10):
+                try: await ch.delete(reason="몽글랑 임시 음성채널 10분 미사용")
+                except discord.NotFound: pass
+                except discord.HTTPException: continue
+                conn.execute("DELETE FROM raid_voice_rooms WHERE week=? AND gid=?",(week,gid))
+            conn.commit()
+
+    async def activity_report(guild,cfg):
+        now=datetime.now(KST)
+        if not cfg.get("report") or now.weekday()!=0 or now.hour<10: return
+        ch=channel(guild,cfg,"reportChannel")
+        if not ch or ch.permissions_for(guild.default_role).view_channel: return
+        if any(ch.permissions_for(role).view_channel for rid in ROLES if (role:=guild.get_role(rid))): return
+        date=(now.date()-timedelta(days=7)).isoformat()
+        a=await api("activity",week=date); members=a["members"]
+        active=[m for m in members if m["count"]]; absent=[m for m in members if m["away"]]; inactive=[m for m in members if not m["count"] and not m["away"]]
+        lines=[f'{date} 주간 · 전체 {len(members)}명 · 참여 {len(active)}명 · 부재 {len(absent)}명',
+               "월드보스: "+("휴식" if a["paused"] else f'{sum(m["boss"] for m in members)}명 신청'),
+               "미참여(부재 제외): "+(", ".join(m["name"] for m in inactive) or "없음"),
+               "부재: "+(", ".join(m["name"] for m in absent) or "없음"),
+               "완료 처리된 레이드 기준 · 월드보스는 신청 기준"]
+        await emit(ch,date+":activity-report","몽글랑 주간 활동 보고서",lines)
 
     async def set_channel(i,ch,key):
         if not await guard(i,True): return
@@ -288,6 +346,10 @@ def install(bot, conn):
             try: await process_promos(guild)
             except Exception as e: log.warning("Promo queue unavailable: %s",type(e).__name__)
             cfg=await api("settings")
+            try: await cleanup_voice(guild)
+            except Exception as e: log.warning("Voice cleanup failed: %s",type(e).__name__)
+            try: await activity_report(guild,cfg)
+            except Exception as e: log.warning("Activity report failed: %s",type(e).__name__)
             if not any(cfg[k] for k in ("weekly","deadline24","deadline1","departure","boss")): return
             now=datetime.now(KST); w=await api("schedule")
             notice_ch=channel(guild,cfg,"noticeChannel"); alert_ch=channel(guild,cfg,"alertChannel")
