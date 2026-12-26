@@ -314,42 +314,42 @@ class SelfRoleView(discord.ui.View):
         _, msg = await set_single_role(interaction.user, "🎵 서포터", POSITION_ROLES)
         await interaction.response.send_message(msg, ephemeral=True)
 
-    @discord.ui.button(label="평일", style=discord.ButtonStyle.secondary, custom_id="role_weekday", row=1)
+    @discord.ui.button(label="평일", emoji="📅", style=discord.ButtonStyle.secondary, custom_id="role_weekday", row=1)
     async def role_weekday(self, interaction, button):
         _, msg = await set_single_role(interaction.user, "평일", DAY_ROLES + LEGACY_DAY_ROLES)
         await interaction.response.send_message(msg, ephemeral=True)
 
-    @discord.ui.button(label="주말", style=discord.ButtonStyle.secondary, custom_id="role_weekend", row=1)
+    @discord.ui.button(label="주말", emoji="🌴", style=discord.ButtonStyle.secondary, custom_id="role_weekend", row=1)
     async def role_weekend(self, interaction, button):
         _, msg = await set_single_role(interaction.user, "주말", DAY_ROLES + LEGACY_DAY_ROLES)
         await interaction.response.send_message(msg, ephemeral=True)
 
-    @discord.ui.button(label="둘 다", style=discord.ButtonStyle.secondary, custom_id="role_both_days", row=1)
+    @discord.ui.button(label="둘 다", emoji="🗓️", style=discord.ButtonStyle.secondary, custom_id="role_both_days", row=1)
     async def role_both_days(self, interaction, button):
         _, msg = await set_single_role(interaction.user, "둘 다", DAY_ROLES + LEGACY_DAY_ROLES)
         await interaction.response.send_message(msg, ephemeral=True)
 
-    @discord.ui.button(label="빠른 클리어", style=discord.ButtonStyle.success, custom_id="role_fast", row=2)
+    @discord.ui.button(label="빠른 클리어", emoji="⚡", style=discord.ButtonStyle.danger, custom_id="role_fast", row=2)
     async def role_fast(self, interaction, button):
         _, msg = await set_single_role(interaction.user, "빠른 클리어", STYLE_ROLES + LEGACY_STYLE_ROLES)
         await interaction.response.send_message(msg, ephemeral=True)
 
-    @discord.ui.button(label="여유로운 진행", style=discord.ButtonStyle.success, custom_id="role_relaxed", row=2)
+    @discord.ui.button(label="여유로운 진행", emoji="🍃", style=discord.ButtonStyle.danger, custom_id="role_relaxed", row=2)
     async def role_relaxed(self, interaction, button):
         _, msg = await set_single_role(interaction.user, "여유로운 진행", STYLE_ROLES + LEGACY_STYLE_ROLES)
         await interaction.response.send_message(msg, ephemeral=True)
 
-    @discord.ui.button(label="공대장 가능", style=discord.ButtonStyle.secondary, custom_id="role_lead_raid", row=3)
+    @discord.ui.button(label="공대장 가능", emoji="📢", style=discord.ButtonStyle.success, custom_id="role_lead_raid", row=3)
     async def role_lead_raid(self, interaction, button):
         _, msg = await set_single_role(interaction.user, "공대장 가능", SUPPORT_ROLES)
         await interaction.response.send_message(msg, ephemeral=True)
 
-    @discord.ui.button(label="트라이 도우미", style=discord.ButtonStyle.secondary, custom_id="role_help_raid", row=3)
+    @discord.ui.button(label="트라이 도우미", emoji="🐣", style=discord.ButtonStyle.success, custom_id="role_help_raid", row=3)
     async def role_help_raid(self, interaction, button):
         _, msg = await set_single_role(interaction.user, "트라이 도우미", SUPPORT_ROLES)
         await interaction.response.send_message(msg, ephemeral=True)
 
-    @discord.ui.button(label="둘 다 가능", style=discord.ButtonStyle.secondary, custom_id="role_both_support", row=3)
+    @discord.ui.button(label="둘 다 가능", emoji="🤝", style=discord.ButtonStyle.success, custom_id="role_both_support", row=3)
     async def role_both_support(self, interaction, button):
         _, msg = await set_single_role(interaction.user, "둘 다 가능", SUPPORT_ROLES)
         await interaction.response.send_message(msg, ephemeral=True)
