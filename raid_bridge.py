@@ -62,7 +62,10 @@ def install(bot, conn):
     conn.execute("CREATE TABLE IF NOT EXISTS raid_notification_sent (event_key TEXT PRIMARY KEY, sent_at TEXT NOT NULL)")
     conn.execute("CREATE TABLE IF NOT EXISTS raid_promo_receipts (job TEXT PRIMARY KEY, message TEXT NOT NULL, error TEXT NOT NULL)")
     conn.execute("CREATE TABLE IF NOT EXISTS raid_voice_rooms (week TEXT, gid TEXT, channel TEXT, empty_since TEXT, PRIMARY KEY(week,gid))")
+    conn.execute("CREATE TABLE IF NOT EXISTS raid_membership_counts (day TEXT, event TEXT, count INTEGER NOT NULL, PRIMARY KEY(day,event))")
     conn.commit()
+    def membership_count(event):
+        conn.execute("INSERT INTO raid_membership_counts VALUES (?,?,1) ON CONFLICT(day,event) DO UPDATE SET count=count+1",(datetime.now(KST).date().isoformat(),event));conn.commit()
     def channel(guild, cfg, key):
         raw=cfg.get(key,"")
         ch=guild.get_channel(int(raw)) if raw.isdigit() else None
@@ -213,13 +216,16 @@ def install(bot, conn):
         ch=channel(guild,cfg,"reportChannel")
         if not ch or ch.permissions_for(guild.default_role).view_channel: return
         if any(ch.permissions_for(role).view_channel for rid in ROLES if (role:=guild.get_role(rid))): return
+        if any(not m.bot and not allowed(m,True) and ch.permissions_for(m).view_channel for m in guild.members): return
         date=(now.date()-timedelta(days=7)).isoformat()
         a=await api("activity",week=date); members=a["members"]
         active=[m for m in members if m["count"]]; absent=[m for m in members if m["away"]]; inactive=[m for m in members if not m["count"] and not m["away"]]
+        changes=dict(conn.execute("SELECT event,SUM(count) FROM raid_membership_counts WHERE day>=? AND day<? GROUP BY event",(date,now.date().isoformat())).fetchall())
         lines=[f'{date} 주간 · 전체 {len(members)}명 · 참여 {len(active)}명 · 부재 {len(absent)}명',
                "월드보스: "+("휴식" if a["paused"] else f'{sum(m["boss"] for m in members)}명 신청'),
                "미참여(부재 제외): "+(", ".join(m["name"] for m in inactive) or "없음"),
                "부재: "+(", ".join(m["name"] for m in absent) or "없음"),
+               f'길드원 역할 신규 {changes.get("join",0)}건 · 탈퇴/역할 해제 {changes.get("leave",0)}건 (기능 도입 이후)',
                "완료 처리된 레이드 기준 · 월드보스는 신청 기준"]
         await emit(ch,date+":activity-report","몽글랑 주간 활동 보고서",lines)
 
@@ -308,13 +314,17 @@ def install(bot, conn):
             return
         guild = bot.get_guild(GUILD)
         if guild:
+            cached=getattr(payload,"member",None)
+            if cached and allowed(cached): membership_count("leave")
             try:
                 await reconcile_member(guild, payload.user.id)
             except Exception as e:
                 log.warning("Member purge deferred: %s", type(e).__name__)
 
     async def member_updated(before, after):
+        if after.guild.id == GUILD and not allowed(before) and allowed(after): membership_count("join")
         if after.guild.id == GUILD and allowed(before) and not allowed(after) and not after.pending:
+            membership_count("leave")
             try:
                 await reconcile_member(after.guild, after.id)
             except Exception as e:
