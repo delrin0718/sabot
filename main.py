@@ -247,7 +247,7 @@ async def toggle_role(member, role_name):
 # Verification / roles
 # =========================
 class VerifyModal(discord.ui.Modal, title="몽글랑 길드원 인증 신청"):
-    nickname = discord.ui.TextInput(label="닉네임", placeholder="예: 하도앵", required=True, max_length=30)
+    nickname = discord.ui.TextInput(label="닉네임 (서버 별명으로 적용됩니다)", placeholder="예: 하도앵", required=True, max_length=30)
     main_class = discord.ui.TextInput(label="본캐 직업", placeholder="예: 바드", required=True, max_length=30)
     combat_power = discord.ui.TextInput(label="전투력", placeholder="예: 2500", required=True, max_length=20)
     active_time = discord.ui.TextInput(label="주 활동 시간", placeholder="예: 평일 저녁 ~ 새벽", required=True, max_length=50)
@@ -281,6 +281,12 @@ class VerifyModal(discord.ui.Modal, title="몽글랑 길드원 인증 신청"):
             )
             return
 
+        nickname = self.nickname.value.strip()
+        if not nickname:
+            await interaction.response.send_message("공백을 제외한 닉네임을 입력해 주세요.", ephemeral=True)
+            return
+
+        await interaction.response.defer(ephemeral=True, thinking=True)
         await member.add_roles(member_role)
         remove_roles = []
         if newbie_role and newbie_role in member.roles:
@@ -291,20 +297,31 @@ class VerifyModal(discord.ui.Modal, title="몽글랑 길드원 인증 신청"):
             await member.remove_roles(*remove_roles)
 
         embed = discord.Embed(title="✨ 새로운 길드원이 합류했습니다!", color=discord.Color.gold())
-        embed.add_field(name="닉네임", value=self.nickname.value, inline=True)
+        embed.add_field(name="닉네임", value=nickname, inline=True)
         embed.add_field(name="본캐 직업", value=self.main_class.value, inline=True)
         embed.add_field(name="전투력", value=self.combat_power.value, inline=True)
         embed.add_field(name="주 활동 시간", value=self.active_time.value, inline=False)
         embed.add_field(name="한마디", value=self.comment.value, inline=False)
         embed.set_footer(text="🎉 모두 따뜻하게 환영해주세요!")
 
+        msg = "✅ 길드원 인증이 완료되었고 길드원 역할이 지급되었습니다."
         if intro_channel:
-            await intro_channel.send(content=f"{member.mention} 님이 길드원 인증을 완료했습니다!", embed=embed)
+            try:
+                await intro_channel.send(content=f"{member.mention} 님이 길드원 인증을 완료했습니다!", embed=embed)
+                msg += "\n신입소개 채널에 자기소개가 등록되었습니다."
+            except discord.HTTPException:
+                msg += "\n⚠️ 자기소개를 등록하지 못했습니다. 운영진에게 알려 주세요."
 
-        msg = "✅ 길드원 인증이 완료되었습니다!\n길드원 역할이 지급되었고, 신입소개 채널에 자기소개가 등록되었습니다."
+        if member.nick != nickname:
+            try:
+                await member.edit(nick=nickname, reason="몽글랑 길드원 인증 닉네임 적용")
+                msg += "\n서버 별명을 입력하신 닉네임으로 변경했습니다."
+            except (discord.HTTPException, TimeoutError, aiohttp.ClientError, OSError):
+                msg += "\n⚠️ 서버 별명을 변경하지 못했습니다. 재인증 없이 운영진에게 별명 변경을 요청해 주세요."
+
         if selfrole_channel:
             msg += f"\n\n🎭 다음으로 {selfrole_channel.mention} 에서 본인에게 맞는 셀프 역할을 선택해주세요."
-        await interaction.response.send_message(msg, ephemeral=True)
+        await interaction.followup.send(msg, ephemeral=True)
 
 
 class VerifyView(discord.ui.View):
