@@ -61,6 +61,7 @@ def overview(w):
             "기존 정기 신청은 다음 주에도 유지됩니다. 월드보스는 매주 새로 신청하세요."]
 
 def install(bot, conn):
+    conn.execute("CREATE TABLE IF NOT EXISTS raid_web_panels (guild TEXT, channel TEXT, message TEXT NOT NULL, PRIMARY KEY(guild,channel))")
     conn.execute("CREATE TABLE IF NOT EXISTS raid_notification_sent (event_key TEXT PRIMARY KEY, sent_at TEXT NOT NULL)")
     conn.execute("CREATE TABLE IF NOT EXISTS raid_promo_receipts (job TEXT PRIMARY KEY, message TEXT NOT NULL, error TEXT NOT NULL)")
     conn.execute("CREATE TABLE IF NOT EXISTS raid_voice_rooms (week TEXT, gid TEXT, channel TEXT, empty_since TEXT, PRIMARY KEY(week,gid))")
@@ -160,6 +161,56 @@ def install(bot, conn):
     @bot.tree.command(name="웹사이트",description="몽글랑 레이드 웹사이트")
     async def website(i:discord.Interaction):
         if await guard(i): await i.followup.send(view=view(),ephemeral=True)
+    web_panel_lock = asyncio.Lock()
+
+    @bot.tree.command(name="웹앱패널생성",description="현재 채널에 상시 웹앱 접속 패널 생성 또는 업데이트")
+    async def web_panel(i:discord.Interaction):
+        if not await guard(i, True):
+            return
+        ch = i.channel
+        if not isinstance(ch, discord.TextChannel):
+            await i.followup.send("일반 텍스트 채널에서 실행해 주세요.", ephemeral=True)
+            return
+        async with web_panel_lock:
+            try:
+                e = discord.Embed(
+                    title="🌷 몽글랑 레이드 플래너",
+                    description="몽글랑 길드 전용 레이드 관리 웹앱입니다.\n아래 버튼을 눌러 디스코드 계정으로 로그인해 주세요.",
+                    color=0xB99BD8,
+                )
+                e.add_field(name="⚔️ 레이드", value="주간 일정 확인 · 공대 모집 및 참가 신청 · 월드보스", inline=False)
+                e.add_field(name="🌱 길드 생활", value="캐릭터 관리 · 길드원 명단 · 휴가 및 부재 신청", inline=False)
+                e.set_footer(text="몽글랑 · Raid Planner | 길드원 전용")
+                v = discord.ui.View(timeout=None)
+                v.add_item(discord.ui.Button(label="웹앱 바로가기", emoji="🌐", url=PUBLIC))
+                row = conn.execute("SELECT message FROM raid_web_panels WHERE guild=? AND channel=?", (str(i.guild_id), str(ch.id))).fetchone()
+                msg = None
+                if row:
+                    try:
+                        msg = await ch.fetch_message(int(row[0]))
+                    except discord.NotFound as ex:
+                        if ex.code != 10008:
+                            raise
+                    if msg and msg.author.id != bot.user.id:
+                        raise ValueError("저장된 패널이 몽글봇 메시지가 아닙니다.")
+                if msg:
+                    await msg.edit(embed=e, view=v, allowed_mentions=NO_MENTIONS)
+                else:
+                    msg = await ch.send(embed=e, view=v, allowed_mentions=NO_MENTIONS)
+                conn.execute("INSERT OR REPLACE INTO raid_web_panels VALUES (?,?,?)", (str(i.guild_id), str(ch.id), str(msg.id)))
+                conn.commit()
+                pinned = msg.pinned
+                if not pinned:
+                    try:
+                        await msg.pin(reason="몽글랑 웹앱 상시 접속 패널")
+                        pinned = True
+                    except discord.HTTPException:
+                        pass
+                await i.followup.send(f"웹앱 패널 등록 완료: {msg.jump_url}" + (" (고정 완료)" if pinned else " (메시지 고정 권한이 없어 고정하지 못했습니다.)"), ephemeral=True)
+            except (discord.HTTPException, ValueError) as ex:
+                log.warning("웹앱 패널 등록 실패: %s", type(ex).__name__)
+                await i.followup.send("패널 등록 실패: 봇의 채널 보기, 메시지 보내기, 메시지 기록 보기 및 링크 임베드 권한을 확인해 주세요.", ephemeral=True)
+
     @bot.tree.command(name="내일정",description="내 공대 및 월드보스 일정")
     async def mine(i:discord.Interaction): await query(i,"내일정")
     @bot.tree.command(name="레이드현황",description="이번 주 신청 현황")
