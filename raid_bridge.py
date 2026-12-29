@@ -166,7 +166,7 @@ def install(bot, conn):
             description="레이드 일정과 길드 소식을 아래에서 확인하세요.",
             color=0xB99BD8,
         )
-        e.add_field(name="📅 레이드 플래너", value=f"디스코드로 로그인하고 주간 일정, 공대 모집, 월드보스 신청을 확인하세요.\n{planner}", inline=False)
+        e.add_field(name="📅 레이드 플래너", value=f"몽글랑 길드원 전용 레이드 관리 웹앱입니다. 디스코드 계정으로 로그인해 이용하세요.\n\n• 주간 레이드 일정 및 공대 모집·참가 신청\n• 캐릭터 등록 및 전투력 갱신\n• 개인 숙제 체크리스트 및 골드 수익 관리\n• 월드보스 참석 신청 및 길드원 명단 확인\n\n{planner}", inline=False)
         e.add_field(name="💬 길드 디스코드", value=f"길드 공지를 확인하고 레이드 음성 채널에 참여하세요.\n{invite}", inline=False)
         e.set_footer(text="두 주소 복사를 누르면 브라우저에서 두 링크를 한 번에 복사할 수 있어요.")
         v = discord.ui.View(timeout=None)
